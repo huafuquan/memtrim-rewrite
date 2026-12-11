@@ -3,6 +3,8 @@
 #import <sys/wait.h>
 #import <unistd.h>
 #import <errno.h>
+#import <signal.h>
+#import <notify.h>
 #import <string.h>
 // Preferences provides PSViewController at runtime. The SDK intentionally has no private headers.
 @interface PSViewController : UIViewController
@@ -10,6 +12,7 @@
 @interface MTRewritePreferences : PSViewController <UITableViewDataSource, UITableViewDelegate>
 @property(nonatomic,strong) UITableView *tableView;
 @property(nonatomic) BOOL mtBusy;
+@property(nonatomic) pid_t mtChild;
 @property(nonatomic,copy) NSString *mtStatus;
 @end
 @implementation MTRewritePreferences
@@ -24,7 +27,7 @@
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { (void)tableView; return 2; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { (void)tableView; return section==0?3:1; }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { (void)tableView; return section==0?@"手动优化":@"执行结果"; }
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section { (void)tableView; return section==0?@"SB 优化仅实现 SpringBoard 本地缓存清理，未实现原版后续压力阶段。锁屏自动优化暂未提供。":@"0.1.1 · 独立重写 · 真机兼容性未验证"; }
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section { (void)tableView; return section==0?@"SB 优化先等待 SpringBoard 缓存处理确认，再执行有界压力轮次。锁屏自动优化暂未提供。":@"0.1.2 · 独立重写 · 真机兼容性未验证"; }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     (void)tableView; UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.textLabel.numberOfLines=0;
@@ -41,8 +44,10 @@
     [alert addAction:[UIAlertAction actionWithTitle:@"执行" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action){ [weakSelf mtRun:mode]; }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
+- (void)mtCancel { notify_post("com.memtrim.rewrite.cancel");if(self.mtChild>1)kill(self.mtChild,SIGTERM);self.mtStatus=@"已请求取消，等待释放持有页……";[self.tableView reloadData]; }
 - (void)mtRun:(NSString *)mode {
-    if(self.mtBusy)return; self.mtBusy=YES; self.mtStatus=@"正在执行，请勿重复操作……"; [self.tableView reloadData];
+    if(self.mtBusy)return; self.mtBusy=YES;
+    self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"取消" style:UIBarButtonItemStylePlain target:self action:@selector(mtCancel)]; self.mtStatus=@"正在执行，请勿重复操作……"; [self.tableView reloadData];
     // Resolve relative to the loaded bundle, not /var/jb or a guessed .jbroot directory.
     NSString *bundle=[NSBundle bundleForClass:self.class].bundlePath;
     NSString *root=[[[bundle stringByDeletingLastPathComponent] stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
@@ -62,16 +67,24 @@
             posix_spawn_file_actions_destroy(&actions); close(descriptors[1]);
             if(error) { close(descriptors[0]); result=[NSString stringWithFormat:@"启动失败：%s (%d)。请检查 RootHide 转换、trust、helper 权限与沙盒限制。",strerror(error),error]; }
             else {
+                self.mtChild=pid;
                 NSMutableData *data=[NSMutableData data]; char bytes[1024]; ssize_t count;
                 while((count=read(descriptors[0],bytes,sizeof(bytes)))!=0) { if(count<0){if(errno==EINTR)continue;break;} if(data.length<16384)[data appendBytes:bytes length:(NSUInteger)count]; }
                 close(descriptors[0]); int status=0; pid_t reaped; do {reaped=waitpid(pid,&status,0);}while(reaped<0 && errno==EINTR);
                 NSString *output=[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]?:@"无有效输出";
                 if(reaped<0)result=@"失败：无法取得子进程退出状态。";
-                else if(WIFEXITED(status) && WEXITSTATUS(status)==0) result=[NSString stringWithFormat:@"%@已执行完成（不保证净收益）\n%@",[mode isEqualToString:@"sb"]?@"SB 本地清理处理器":@"分配/释放操作",output];
+                else if(WIFEXITED(status)) {
+                    NSDictionary *report=[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+                    if([report isKindOfClass:NSDictionary.class] && report[@"touched_bytes"]) {
+                        double mib=[report[@"peak_held_bytes"] doubleValue]/1048576.0;
+                        NSString *outcome=report[@"outcome"]?:@"unknown";
+                        result=[NSString stringWithFormat:@"%@ · 峰值持有 %.1f MiB · %lu 轮\n停止：%@ · 页写入：%@\n退出码 %d 仅表示执行状态，不证明净释放。物理峰值见报告。\n%@",outcome,mib,(unsigned long)[report[@"rounds"] count],report[@"stop"],report[@"page_write_count"],WEXITSTATUS(status),output];
+                    } else result=[NSString stringWithFormat:@"未取得有效压力报告（退出 %d）\n%@",WEXITSTATUS(status),output];
+                }
                 else result=[NSString stringWithFormat:@"未完成/失败：%@ %d\n%@\n2=不可用，3=低内存跳过，4=SB超时，75=忙/锁不可用，77=权限不正确。",WIFEXITED(status)?@"退出码":@"信号",WIFEXITED(status)?WEXITSTATUS(status):WTERMSIG(status),output];
             }
         }
-        dispatch_async(dispatch_get_main_queue(),^{ self.mtStatus=result; self.mtBusy=NO; [self.tableView reloadData]; });
+        dispatch_async(dispatch_get_main_queue(),^{ self.mtChild=0;self.navigationItem.rightBarButtonItem=nil;self.mtStatus=result; self.mtBusy=NO; [self.tableView reloadData]; });
     });
 }
 @end

@@ -24,7 +24,7 @@ for src,dst in [('memtrim-rewrite','usr/bin/memtrim-rewrite'),('memtrim-rewrite-
  files[dst]=data
 files['Library/MobileSubstrate/DynamicLibraries/MemTrimRewrite.plist']=plistlib.dumps({'Filter':{'Executables':['SpringBoard']}})
 bundle='Library/PreferenceBundles/MemTrimPreferences.bundle/'
-files[bundle+'Info.plist']=plistlib.dumps({'CFBundleIdentifier':'com.memtrim.rewrite.preferences','CFBundleName':'MemTrimPreferences','CFBundleExecutable':'MemTrimPreferences','CFBundlePackageType':'BNDL','CFBundleVersion':'0.1.1','CFBundleShortVersionString':'0.1.1','NSPrincipalClass':'MTRewritePreferences','MinimumOSVersion':'15.0'})
+files[bundle+'Info.plist']=plistlib.dumps({'CFBundleIdentifier':'com.memtrim.rewrite.preferences','CFBundleName':'MemTrimPreferences','CFBundleExecutable':'MemTrimPreferences','CFBundlePackageType':'BNDL','CFBundleVersion':'0.1.2','CFBundleShortVersionString':'0.1.2','NSPrincipalClass':'MTRewritePreferences','MinimumOSVersion':'15.0'})
 files['Library/PreferenceLoader/Preferences/MemTrimRewrite.plist']=plistlib.dumps({'entry':{'cell':'PSLinkCell','label':'MemTrim','bundle':'MemTrimPreferences','detail':'MTRewritePreferences','isController':True,'icon':'icon.png'}})
 # Tiny deterministic PNG icon at the same location as each consumer; no remote assets.
 import zlib
@@ -42,17 +42,17 @@ entry['entry']['icon']='MemTrimRewrite.png'
 files['Library/PreferenceLoader/Preferences/MemTrimRewrite.plist']=plistlib.dumps(entry)
 control='''Package: com.memtrim.rewrite
 Name: MemTrim Rewrite Experimental
-Version: 0.1.1
+Version: 0.1.2
 Architecture: iphoneos-arm64e
 Description: Independent conservative memory pressure and SpringBoard cache relief. Native three-button Settings panel; not equivalent to original MemTrim.
 Maintainer: MemTrimRewrite
 Section: Tweaks
 Depends: preferenceloader, mobilesubstrate, firmware (>= 15.0), firmware (<< 18.0)
 '''+f'Installed-Size: {(sum(map(len,files.values()))+1023)//1024}\n'
-path=out/'com.memtrim.rewrite_0.1.1_iphoneos-arm64e.deb'
+path=out/'com.memtrim.rewrite_0.1.2_iphoneos-arm64e.deb'
 path.write_bytes(b'!<arch>\n'+ar('debian-binary',b'2.0\n')+ar('control.tar.gz',tar({'control':control.encode()}))+ar('data.tar.gz',tar(files)))
 with tarfile.open(out/'MemTrimRewrite-source.tar.gz','w:gz') as t:
- for n in ['MemTrimPreferences.m','Executable.entitlements','VALIDATION.md','SECURITY.md','MemTrimCore.m','MemTrimSpringBoard.m','build-mac.sh','build-local.sh','package.py','README.md','.github/workflows/build.yml']:
+ for n in ['MemTrimPreferences.m','Executable.entitlements','VALIDATION.md','SECURITY.md','MemTrimCore.m','PressureRuntime.inc','SBProtocol.inc','PressurePlan.h','test-plan.c','REVERSE-0.1.2.md','MemTrimSpringBoard.m','build-mac.sh','build-local.sh','package.py','README.md','.github/workflows/build.yml']:
   t.add(r/n,arcname=n)
 (out/'SHA256SUMS').write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in sorted(out.iterdir()) if p.suffix in ['.deb','.gz']))
 print(path)

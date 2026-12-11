@@ -1,22 +1,11 @@
-# 0.1.1 validation — 2026-12-11
+# Validation 0.1.2 experimental
 
-## Scope
-PreferenceLoader panel and fixed-three-operation privileged helper added. Normal/deep/SB core mechanisms retained. No installation, trust registration, SpringBoard injection, respring, reboot or device invocation performed. No performance or full-original-equivalence claims.
+0.1.1: FAILED real-device acceptance per user. No confirmed single runtime cause; old code's free-based guard, WARN-immediate-stop, six-second deadline and absent self-limit setup differ materially from original.
 
-## Checks executed before publish
-- Python package.py parses; exact helper owner/mode and all Mach-O metadata must be checked in downloaded .deb.
-- Preferences entry references MemTrimPreferences bundle and MTRewritePreferences PSViewController subclass; principal class, executable, package type/version declared; native constraints fill parent view in either orientation, multiline automatic table rows.
-- All three operations map to a compile-time fixed enum-like string list. Core rejects argc != 2 or any unknown string before privilege handling. No shell/system/arbitrary exec in helper.
-- Mobile/root-only real uid check, root effective uid requirement, clear supplementary groups, normalize uid/gid, alarm 20; root-owned lock with metadata validation serializes CLI/helper. UI also rejects repeat taps while busy.
-- CLI/helper normal/deep retain actual page allocation/write/free, pressure monitor, free-page reserve and bounded caps/deadline. SB only succeeds on handler-end ACK after cleanup, not request delivery.
-- UI waits for pipe and actual waitpid exit or signal, never marks successful spawn/notify as successful optimization. Nonzero including skipped, busy, elevation error, SB timeout produces failure text.
-- Packaging creates root-owned Library/usr tree, helper 4755, other binaries 0755, plists/icons 0644, no maintainer scripts. preferenceloader dependency added.
-- Cloud build invokes genuine Apple clang -target arm64e-apple-ios15.0 with -Wall -Wextra -Werror, signs and verifies four Mach-O files, displays executable entitlements and otool headers/dependencies. package.py rejects ARM64 ALL and unsigned files.
+Host tests: `cc -std=c11 -Wall -Wextra -Werror test-plan.c && ./a.out` checks 20480 bounded planning cases plus specific low-free/zero-headroom/OS-branch regressions. Local Apple-target cross-compilation runs with warnings-as-errors. Real Mac workflow runs the same host test, builds all four Mach-O components using Apple SDK, codesigns and verifies signatures, inspects headers and dependencies, then packages without installation.
 
-## Limitations retained
-Normal/deep do not port original full adaptive model-specific controller, own-process memorystatus elevation, or progress protocol. SB has local memory warning / URL cache / optional SQLite / malloc relief but NOT original daemon-assisted SB pressure stage. ACK channel assumes trusted local processes. Free-page deltas are not total available memory or guaranteed gain. Pressure can cause jetsam.
+No local pressure test is run against iOS or the host. Host arithmetic simulation is not proof of physical page commitment or reclaim. Runtime JSON explicitly reports page writes, held bytes, measured task footprint/resident peak, rounds, stop, snapshots and permission/readback errors separately. UI never equates exit0 with reclaimed bytes.
 
-## Unverified acceptance gates
-RootHide conversion, owner/mode preservation, secure-exec behavior, entitlement acceptance, trust registration, sandbox access from Preferences, actual PSViewController loading and orientation visuals, SpringBoard ABI/injection/ACK, error-path UI on a device, no-crash stability and actual reclaimed memory. Static package evidence and successful macOS compilation cannot settle these. See SECURITY.md for complete privilege/lifecycle analysis and device test matrix.
+SB static chain is documented in REVERSE-0.1.2.md. New protocol waits initial handler acknowledgment before pressure, and a final handler acknowledgment after pressure. Acknowledgment is not a cryptographic/authenticated proof; local notify participants can spoof or cancel, but cannot inject arbitrary operations via the helper. Fixed cancel IPC can only stop this running helper. No other-PID modification, process killing, reboot/respring, unrelated repository, installation or source-feed changes are authorized or performed.
 
-Cloud run/commit and downloaded package checksums are reported with delivery. Historical 0.1.0 run 48730942468 / commit 48b18830f414d22b91ba064f984a9ec80cd3387a is not 0.1.1 evidence.
+Remaining device checks: root/mobile setuid behavior, jailbreak trust/entitlements, SpringBoard injection/notify delivery, physical footprint measurement, cancellation, portrait/landscape UI, SB handler exceptions, Jetsam timing, active/inactive worker readback, actual reclaimed memory and net effect. Target build iOS15+ arm64e; RootHide input must be converted by the user's established tool. No claim of binary compatibility based solely on package naming.

@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
 mkdir -p build out
+cc -std=c11 -Wall -Wextra -Werror test-plan.c -o build/test-plan
+build/test-plan
 xcodebuild -version
 xcrun clang --version
 xcrun --sdk iphoneos --show-sdk-version

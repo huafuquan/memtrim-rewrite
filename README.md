@@ -1,4 +1,6 @@
-# MemTrim Rewrite 0.1.2 experimental
+# MemTrim Rewrite 0.1.3 experimental
+
+0.1.3 fixes first-round stop propagation using bounded post-release admission, without granting a new low-free budget. Read REVERSE-0.1.3.md for exact original exit rules and the explicitly different recovery policy. 0.1.2 device evidence confirms pressure work but only ONE actual deep round, not an interrupted second round. 0.1.3 remains untested on-device.
 
 Independent implementation for authorized jailbroken iOS devices. Original third-party binaries are not linked or republished. 0.1.1 failed device acceptance: successful helper exit did not reproduce the original pressure/release behavior.
 

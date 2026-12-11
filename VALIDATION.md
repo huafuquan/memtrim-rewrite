@@ -1,4 +1,6 @@
-# Validation 0.1.2 experimental
+# Validation 0.1.3 experimental
+
+Added host `test-round.c`: policy simulations cover release-before-next-round, hard failure/critical/cancel/deadline, failed samples, low-free recovery timeout, no-work and unchanged RUN-wide 2.5s allowance. These do not execute Objective-C runtime memory allocation paths. Runtime unconditional release is source-inspected; actual device deallocation/pressure event delivery still require device acceptance. Mac CI now runs both host tests before building. REVERSE-0.1.3.md documents original 0/4-only continuation and the intentional bounded low-free recovery extension. No device test of 0.1.3 has occurred.
 
 0.1.1: FAILED real-device acceptance per user. No confirmed single runtime cause; old code's free-based guard, WARN-immediate-stop, six-second deadline and absent self-limit setup differ materially from original.
 

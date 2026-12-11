@@ -2,6 +2,7 @@
 #import <dlfcn.h>
 #import <math.h>
 #import "PressurePlan.h"
+#import "RoundPolicy.h"
 static volatile sig_atomic_t MTCancelled=0;
 static void MTSignal(int s){MTCancelled=s;if(s==SIGALRM){signal(SIGALRM,SIG_DFL);alarm(5);}}
 static double MTNow(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec+t.tv_nsec/1e9;}
@@ -59,7 +60,7 @@ static int MTPressure(BOOL deep,NSString *mode,BOOL sbAck){
  NSMutableArray *rounds=[NSMutableArray array];size_t page=(size_t)getpagesize();
  for(unsigned r=0;r<plan.rounds&&!stop;r++){
   void **chunks=calloc((size_t)plan.blocks,sizeof(void*));if(!chunks){stop="pointer-table-failed";break;}
-  uint64_t count=0;double roundStart=MTNow();
+  uint64_t count=0;double roundStart=MTNow(),waitBefore=waited;
   while(count<plan.blocks&&!stop){
    stop=MTCheck(parent,deadline,__atomic_load_n(&pressureBits,__ATOMIC_RELAXED));if(stop)break;
    if(!MTSample(&s)){stop="snapshot-failed";break;}
@@ -69,8 +70,9 @@ static int MTPressure(BOOL deep,NSString *mode,BOOL sbAck){
     while(s.free<plan.block+8*MT_MIB&&!stop){
      stop=MTCheck(parent,deadline,__atomic_load_n(&pressureBits,__ATOMIC_RELAXED));if(stop)break;
      if(MTHeadroom(s)<plan.block+64*MT_MIB){stop="low-free-wait-boundary";break;}
-     if(waited>=2.5||MTNow()>=window){stop="low-free-wait-budget";break;}
-     double a=MTNow();usleep(10000);waited+=MTNow()-a;
+     double allowance=MTWaitAllowance(waited,MTNow(),window,deadline);
+     if(allowance<=0){stop="low-free-wait-budget";break;}
+     double a=MTNow();usleep((useconds_t)MAX(1.0,MIN(10000.0,allowance*1e6)));waited+=MTNow()-a;
      if(!MTSample(&s))stop="snapshot-failed";
     }
    }
@@ -86,13 +88,32 @@ static int MTPressure(BOOL deep,NSString *mode,BOOL sbAck){
   if(!stop){if(!MTSample(&s))stop="snapshot-failed";else if(MTHeadroom(s)<64*MT_MIB)stop="round-peak";}
   MTSnapshot roundPeak=s;
   for(uint64_t i=0;i<count;i++)free(chunks[i]);free(chunks);malloc_zone_pressure_relief(NULL,0);
-  [rounds addObject:@{@"round":@(r+1),@"held_bytes":@(count*plan.block),@"blocks":@(count),@"duration":@(MTNow()-roundStart),@"stop":stop?@(stop):@"round-complete",@"before_release":MTSnapshotJSON(roundPeak,YES)}];
+  const char *roundStop=stop;
+  NSMutableDictionary *entry=[@{@"round":@(r+1),@"held_bytes":@(count*plan.block),@"blocks":@(count),@"duration":@(MTNow()-roundStart),@"stop":roundStop?@(roundStop):@"round-complete",@"low_free_wait_seconds":@(waited-waitBefore),@"released_blocks":@(count),@"before_release":MTSnapshotJSON(roundPeak,YES)} mutableCopy];
+  [rounds addObject:entry];
+  if(r+1<plan.rounds && MTRetryableRound(roundStop,count)){
+   double recoveryStart=MTNow(),end=MIN(deadline,recoveryStart+MT_RECOVERY_WINDOW);
+   const char *gate=NULL;BOOL recovered=NO,valid=NO;
+   for(;;){
+    gate=MTCheck(parent,deadline,__atomic_load_n(&pressureBits,__ATOMIC_RELAXED));
+    valid=gate?NO:MTSample(&s);
+    int decision=MTRecoveryDecision(gate,valid,s.free,MTHeadroom(s),plan.block,MTNow(),end);
+    if(decision>0){recovered=YES;break;}
+    if(decision<0){if(!gate)gate=!valid?"snapshot-failed":(MTHeadroom(s)<plan.block+64*MT_MIB?"recovery-headroom-timeout":"recovery-low-free-timeout");break;}
+    usleep(10000);
+   }
+   entry[@"recovery_seconds"]=@(MTNow()-recoveryStart);
+   entry[@"after_release"]=MTSnapshotJSON(s,valid);
+   entry[@"next_round_gate"]=recovered?@"admitted":@(gate);
+   stop=recovered?NULL:gate;
+  }
  }
  if(pressure){dispatch_source_cancel(pressure);}
  BOOL sbFinal=![mode isEqualToString:@"sb"]||MTSBRequest(YES);
  if(!sbFinal&&!stop)stop="sb-final-ack-failed";
  BOOL afterOK=MTSample(&s);NSString *reason=stop?@(stop):@"plan-complete";
- NSString *outcome=!touched?@"no-work":(stop?@"partial":@"executed");
- MTJSON(@{@"version":@"0.1.2",@"mode":mode,@"outcome":outcome,@"stop":reason,@"sb_acknowledged":@(sbAck),@"sb_final_acknowledged":@(sbFinal&&sbAck),@"before":MTSnapshotJSON(before,initialOK),@"after":MTSnapshotJSON(s,afterOK),@"worker_limit_errno":@(limitError),@"worker_limit_readback":@(s.limit),@"block_bytes":@(plan.block),@"desired_blocks":@(plan.desired),@"blocks_per_round":@(plan.blocks),@"planned_rounds":@(plan.rounds),@"rounds":rounds,@"peak_held_bytes":@(peak),@"page_write_count":@(pages),@"touched_bytes":@(touched),@"peak_footprint":@(peakFootprint),@"peak_resident":@(peakResident),@"low_free_wait_seconds":@(waited),@"pressure_events":@(__atomic_load_n(&pressureBits,__ATOMIC_RELAXED)),@"duration":@(MTNow()-start),@"net_release_proven":@NO,@"physical_commit_proven":@NO});
- return !touched?3:(stop?5:0);
+ unsigned worked=0,completed=0;for(NSDictionary *round in rounds){if([round[@"blocks"] unsignedLongLongValue])worked++;if([round[@"stop"] isEqual:@"round-complete"])completed++;}
+ NSString *outcome=!touched?@"no-work":((stop||completed<plan.rounds)?@"partial":@"executed");
+ MTJSON(@{@"version":@"0.1.3",@"attempted_rounds":@(rounds.count),@"worked_rounds":@(worked),@"completed_rounds":@(completed),@"not_entered_rounds":@(plan.rounds-rounds.count),@"low_free_budget_scope":@"run",@"low_free_budget_seconds":@(MT_LOW_FREE_BUDGET),@"recovery_window_seconds":@(MT_RECOVERY_WINDOW),@"mode":mode,@"outcome":outcome,@"stop":reason,@"sb_acknowledged":@(sbAck),@"sb_final_acknowledged":@(sbFinal&&sbAck),@"before":MTSnapshotJSON(before,initialOK),@"after":MTSnapshotJSON(s,afterOK),@"worker_limit_errno":@(limitError),@"worker_limit_readback":@(s.limit),@"block_bytes":@(plan.block),@"desired_blocks":@(plan.desired),@"blocks_per_round":@(plan.blocks),@"planned_rounds":@(plan.rounds),@"rounds":rounds,@"peak_held_bytes":@(peak),@"page_write_count":@(pages),@"touched_bytes":@(touched),@"peak_footprint":@(peakFootprint),@"peak_resident":@(peakResident),@"low_free_wait_seconds":@(waited),@"pressure_events":@(__atomic_load_n(&pressureBits,__ATOMIC_RELAXED)),@"duration":@(MTNow()-start),@"net_release_proven":@NO,@"physical_commit_proven":@NO});
+ return !touched?3:((stop||completed<plan.rounds)?5:0);
 }

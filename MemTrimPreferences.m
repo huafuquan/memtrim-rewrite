@@ -27,7 +27,7 @@
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { (void)tableView; return 2; }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { (void)tableView; return section==0?3:1; }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section { (void)tableView; return section==0?@"手动优化":@"执行结果"; }
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section { (void)tableView; return section==0?@"SB 优化先等待 SpringBoard 缓存处理确认，再执行有界压力轮次。锁屏自动优化暂未提供。":@"0.1.2 · 独立重写 · 真机兼容性未验证"; }
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section { (void)tableView; return section==0?@"SB 优化先等待 SpringBoard 缓存处理确认，再执行有界压力轮次。锁屏自动优化暂未提供。":@"0.1.3 · 独立重写 · 真机兼容性未验证"; }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     (void)tableView; UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.textLabel.numberOfLines=0;
@@ -78,7 +78,9 @@
                     if([report isKindOfClass:NSDictionary.class] && report[@"touched_bytes"]) {
                         double mib=[report[@"peak_held_bytes"] doubleValue]/1048576.0;
                         NSString *outcome=report[@"outcome"]?:@"unknown";
-                        result=[NSString stringWithFormat:@"%@ · 峰值持有 %.1f MiB · %lu 轮\n停止：%@ · 页写入：%@\n退出码 %d 仅表示执行状态，不证明净释放。物理峰值见报告。\n%@",outcome,mib,(unsigned long)[report[@"rounds"] count],report[@"stop"],report[@"page_write_count"],WEXITSTATUS(status),output];
+                        NSMutableString *details=[NSMutableString string];
+                        for(NSDictionary *round in report[@"rounds"]){[details appendFormat:@"第 %@ 轮：%@ 块，停止 %@；下一轮 %@\n",round[@"round"],round[@"blocks"],round[@"stop"],round[@"next_round_gate"]?:@"不适用/无恢复"] ;}
+                        result=[NSString stringWithFormat:@"%@ · 峰值持有 %.1f MiB\n计划 %@ 轮 / 进入 %@ / 实际分配 %@ / 完整 %@\n%@停止：%@ · 页写入：%@\n退出码 %d 不证明净释放。未进入不等于第二轮中断。\n%@",outcome,mib,report[@"planned_rounds"],report[@"attempted_rounds"],report[@"worked_rounds"],report[@"completed_rounds"],details,report[@"stop"],report[@"page_write_count"],WEXITSTATUS(status),output];
                     } else result=[NSString stringWithFormat:@"未取得有效压力报告（退出 %d）\n%@",WEXITSTATUS(status),output];
                 }
                 else result=[NSString stringWithFormat:@"未完成/失败：%@ %d\n%@\n2=不可用，3=低内存跳过，4=SB超时，75=忙/锁不可用，77=权限不正确。",WIFEXITED(status)?@"退出码":@"信号",WIFEXITED(status)?WEXITSTATUS(status):WTERMSIG(status),output];

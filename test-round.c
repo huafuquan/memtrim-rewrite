@@ -6,7 +6,8 @@
 static void scenario(const char *first,const char *hard,int valid,uint64_t f,uint64_t h,int expect){
  unsigned attempted=0,worked=0,freed=0;double used=2.5;
  for(unsigned r=0;r<2;r++){
-  void *p=malloc(16);assert(p);attempted++;worked++;free(p);freed++;
+  void **table=calloc(1,sizeof(void *));assert(table);
+  table[0]=malloc(16);assert(table[0]);attempted++;worked++;MTReleaseRound(table,1);freed++;
   if(r==1)break;
   if(!MTRetryableRound(first,1))break;
   if(MTRecoveryDecision(hard,valid,f,h,3*M,1.25,1.25)!=1)break;
@@ -15,6 +16,12 @@ static void scenario(const char *first,const char *hard,int valid,uint64_t f,uin
  assert((int)attempted==expect);assert(worked==attempted);assert(freed==attempted);
 }
 int main(void){
+ MTReleaseRound(NULL,0);
+ for(unsigned count=0;count<=64;count++){
+  void **table=calloc(64,sizeof(void *));assert(table);
+  for(unsigned i=0;i<count;i++){table[i]=malloc(32);assert(table[i]);}
+  MTReleaseRound(table,count);
+ }
  scenario("low-free-wait-budget",NULL,1,11*M,128*M,2);
  scenario(NULL,NULL,1,11*M,128*M,2);
  const char *fatal[]={"cancelled","parent-changed","critical-pressure","deadline","snapshot-failed","allocation-failed","pointer-table-failed","allocation-boundary","low-free-wait-boundary","round-peak"};

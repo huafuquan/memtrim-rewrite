@@ -2,6 +2,12 @@
 #define MT_ROUND_POLICY_H
 #include <stdint.h>
 #include <string.h>
+#include <stdlib.h>
+/* Same release mechanism in host tests and iOS, including zero/partial tables. */
+static inline void MTReleaseRound(void **chunks,uint64_t count) {
+ for(uint64_t i=0;i<count;i++)free(chunks[i]);
+ free(chunks);
+}
 /* Run-wide low-free accounting is never reset at round boundaries. */
 #define MT_LOW_FREE_BUDGET 2.5
 #define MT_RECOVERY_WINDOW 1.25

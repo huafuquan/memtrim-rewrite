@@ -87,7 +87,7 @@ static int MTPressure(BOOL deep,NSString *mode,BOOL sbAck){
   }
   if(!stop){if(!MTSample(&s))stop="snapshot-failed";else if(MTHeadroom(s)<64*MT_MIB)stop="round-peak";}
   MTSnapshot roundPeak=s;
-  for(uint64_t i=0;i<count;i++)free(chunks[i]);free(chunks);malloc_zone_pressure_relief(NULL,0);
+  MTReleaseRound(chunks,count);malloc_zone_pressure_relief(NULL,0);
   const char *roundStop=stop;
   NSMutableDictionary *entry=[@{@"round":@(r+1),@"held_bytes":@(count*plan.block),@"blocks":@(count),@"duration":@(MTNow()-roundStart),@"stop":roundStop?@(roundStop):@"round-complete",@"low_free_wait_seconds":@(waited-waitBefore),@"released_blocks":@(count),@"before_release":MTSnapshotJSON(roundPeak,YES)} mutableCopy];
   [rounds addObject:entry];
@@ -111,8 +111,9 @@ static int MTPressure(BOOL deep,NSString *mode,BOOL sbAck){
  if(pressure){dispatch_source_cancel(pressure);}
  BOOL sbFinal=![mode isEqualToString:@"sb"]||MTSBRequest(YES);
  if(!sbFinal&&!stop)stop="sb-final-ack-failed";
- BOOL afterOK=MTSample(&s);NSString *reason=stop?@(stop):@"plan-complete";
+ BOOL afterOK=MTSample(&s);
  unsigned worked=0,completed=0;for(NSDictionary *round in rounds){if([round[@"blocks"] unsignedLongLongValue])worked++;if([round[@"stop"] isEqual:@"round-complete"])completed++;}
+ NSString *reason=stop?@(stop):(completed<plan.rounds?@"rounds-finished-with-truncation":@"plan-complete");
  NSString *outcome=!touched?@"no-work":((stop||completed<plan.rounds)?@"partial":@"executed");
  MTJSON(@{@"version":@"0.1.3",@"attempted_rounds":@(rounds.count),@"worked_rounds":@(worked),@"completed_rounds":@(completed),@"not_entered_rounds":@(plan.rounds-rounds.count),@"low_free_budget_scope":@"run",@"low_free_budget_seconds":@(MT_LOW_FREE_BUDGET),@"recovery_window_seconds":@(MT_RECOVERY_WINDOW),@"mode":mode,@"outcome":outcome,@"stop":reason,@"sb_acknowledged":@(sbAck),@"sb_final_acknowledged":@(sbFinal&&sbAck),@"before":MTSnapshotJSON(before,initialOK),@"after":MTSnapshotJSON(s,afterOK),@"worker_limit_errno":@(limitError),@"worker_limit_readback":@(s.limit),@"block_bytes":@(plan.block),@"desired_blocks":@(plan.desired),@"blocks_per_round":@(plan.blocks),@"planned_rounds":@(plan.rounds),@"rounds":rounds,@"peak_held_bytes":@(peak),@"page_write_count":@(pages),@"touched_bytes":@(touched),@"peak_footprint":@(peakFootprint),@"peak_resident":@(peakResident),@"low_free_wait_seconds":@(waited),@"pressure_events":@(__atomic_load_n(&pressureBits,__ATOMIC_RELAXED)),@"duration":@(MTNow()-start),@"net_release_proven":@NO,@"physical_commit_proven":@NO});
  return !touched?3:((stop||completed<plan.rounds)?5:0);

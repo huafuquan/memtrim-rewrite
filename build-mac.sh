@@ -7,6 +7,8 @@ cc -std=c11 -Wall -Wextra -Werror test-plan.c -o build/test-plan
 build/test-plan
 cc -std=c11 -Wall -Wextra -Werror test-round.c -o build/test-round
 build/test-round
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined test-round.c -o build/test-round-sanitized
+ASAN_OPTIONS=detect_leaks=1 build/test-round-sanitized
 xcodebuild -version
 xcrun clang --version
 xcrun --sdk iphoneos --show-sdk-version

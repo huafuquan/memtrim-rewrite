@@ -1,0 +1,29 @@
+name: Apple arm64e build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build and inspect without installing
+        shell: bash
+        run: |
+          set -o pipefail
+          bash build-mac.sh 2>&1 | tee build-mac.log
+          cp build-mac.log out/
+          echo "$GITHUB_SHA" > out/COMMIT.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: MemTrimRewrite-Apple-arm64e
+          path: |
+            out/
+            build-mac.log

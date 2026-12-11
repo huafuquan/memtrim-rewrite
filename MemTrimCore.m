@@ -10,6 +10,8 @@
 #import <errno.h>
 #import <string.h>
 #import <time.h>
+#import <grp.h>
+#import <signal.h>
 static uint64_t MTFree(void) {
     mach_port_t host = mach_host_self(); vm_statistics64_data_t s = {0};
     mach_msg_type_number_t n = HOST_VM_INFO64_COUNT; vm_size_t page = 0;
@@ -51,10 +53,18 @@ static int MTPressure(BOOL deep) {
 }
 int main(int argc,char **argv) { @autoreleasepool {
     if(argc!=2 || (strcmp(argv[1],"normal") && strcmp(argv[1],"deep") && strcmp(argv[1],"sb"))) {fprintf(stderr,"usage: memtrim-rewrite normal|deep|sb\n");return 64;}
+#ifdef MT_RESTRICTED_HELPER
+    // No exec, shell, paths, options, environment or caller-supplied code is consumed.
+    // Kernel setuid on the root-owned 4755 helper is the only elevation boundary.
+    if(getuid()!=0 && getuid()!=501) {fprintf(stderr,"caller must be root or mobile\n");return 77;}
+    if(geteuid()!=0 || setgroups(0,NULL)!=0 || setgid(0)!=0 || setuid(0)!=0) {fprintf(stderr,"root helper elevation unavailable\n");return 77;}
+    alarm(20); // Bounded lifetime, including a stalled SB acknowledgement.
+#endif
     // Same user and root share one lock. /var/run is deliberately not writable by arbitrary apps.
     if(geteuid()!=0) {fprintf(stderr,"run as root on an authorized jailbroken device\n");return 77;}
     int fd=open("/var/run/memtrim-rewrite.lock",O_CREAT|O_RDWR|O_NOFOLLOW,0600);
-    if(fd<0 || flock(fd,LOCK_EX|LOCK_NB)) {fprintf(stderr,"busy or lock unavailable\n");if(fd>=0)close(fd);return 75;}
+    struct stat lockStat={0};
+    if(fd<0 || fstat(fd,&lockStat)!=0 || !S_ISREG(lockStat.st_mode) || lockStat.st_uid!=0 || lockStat.st_nlink!=1 || (lockStat.st_mode&0077) || flock(fd,LOCK_EX|LOCK_NB)) {fprintf(stderr,"busy or lock unavailable\n");if(fd>=0)close(fd);return 75;}
     int result=0;
     if(!strcmp(argv[1],"sb")) {
         int token=-1; const char *ack="com.memtrim.rewrite.sb.ack";

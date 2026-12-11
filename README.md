@@ -1,6 +1,6 @@
 # MemTrim Rewrite — experimental independent implementation
 
-This repository contains new source, not the original MemTrim binaries. It is not endorsed by the original author. iOS 15–17 jailbreak test candidate, CLI only. No installation was performed. Lock-screen automation and settings UI are deferred.
+This repository contains new source, not the original MemTrim binaries. It is not endorsed by the original author. iOS 15–17 jailbreak test candidate, version 0.1.1. PreferenceLoader adds Settings > MemTrim with 内存优化 / 深度优化 / SB 优化. No installation was performed. Lock-screen automation and large-scale UI styling remain deferred. Read SECURITY.md for the narrowly scoped setuid helper boundary and outstanding RootHide device acceptance gates. This is a functional implementation candidate, not a claim of device-verified usability.
 
 ## Manual entry points (root shell on an authorized jailbroken device)
 
@@ -34,7 +34,7 @@ SB is handled in MemTrimToast (SpringBoard-only filter), not in MemTrimClient. A
 
 ## Build and package
 
-`bash build-mac.sh` builds with genuine Apple Xcode clang on macOS, signs ad hoc, verifies signatures, prints Mach-O headers/dependencies, and packages only new binaries with SpringBoard-only filter. package.py rejects non-arm64e output rather than modifying CPU headers. No maintainer scripts, install/respring/reboot actions, network telemetry, PreferenceLoader or original binary dependencies. Relative Library/usr layout matches a RootHide-style payload, but device-specific RootHide conversion, trust registration, PAC ABI acceptance, and injection are untested. This is not a standard rootless /var/jb package and not a TrollStore app. Original MemTrim should not be used concurrently while evaluating any pressure utility.
+`bash build-mac.sh` builds with genuine Apple Xcode clang on macOS, signs ad hoc, verifies signatures, prints Mach-O headers/dependencies, and packages only new binaries with SpringBoard-only filter. package.py rejects non-arm64e output rather than modifying CPU headers. No maintainer scripts, install/respring/reboot actions, network telemetry or original binary dependencies. PreferenceLoader is now a declared dependency. The package includes a native PSViewController-based bundle, entry plist, Info.plist and deterministic 29/58/87px PNG resources; buttons disable during work and display actual worker output/exit status. A fixed-three-operation 4755 helper (not a shell, no arbitrary exec) permits mobile to invoke bounded root work and returns 77 if elevation fails; see SECURITY.md. All four Mach-O outputs are signature/subtype checked. Relative Library/usr layout matches a RootHide-style payload, but device-specific RootHide conversion, trust registration, PAC ABI acceptance, and injection are untested. This is not a standard rootless /var/jb package and not a TrollStore app. Original MemTrim should not be used concurrently while evaluating any pressure utility.
 
 `sh build-local.sh` is a Linux compile/link probe only. In this environment LLVM LLD labels even arm64e-target links ARM64 ALL; these outputs MUST NOT be packaged as genuine arm64e. The cloud Apple build is the deliverable route.
 

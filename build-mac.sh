@@ -10,7 +10,7 @@ C=(-target arm64e-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -fblocks -O2 -Wall -
 xcrun clang "${C[@]}" MemTrimCore.m -framework Foundation -o build/memtrim-rewrite
 xcrun clang "${C[@]}" -dynamiclib MemTrimSpringBoard.m -framework Foundation -framework UIKit -install_name @rpath/MemTrimRewrite.dylib -o build/MemTrimRewrite.dylib
 xcrun clang "${C[@]}" -DMT_RESTRICTED_HELPER=1 MemTrimCore.m -framework Foundation -o build/memtrim-rewrite-helper
-xcrun clang "${C[@]}" -bundle '-Wl,-U,_OBJC_CLASS_$_PSViewController' '-Wl,-U,_OBJC_METACLASS_$_PSViewController' MemTrimPreferences.m -framework Foundation -framework UIKit -o build/MemTrimPreferences
+xcrun clang "${C[@]}" -bundle '-Wl,-U,_OBJC_CLASS_$_PSViewController' '-Wl,-U,_OBJC_METACLASS_$_PSViewController' MemTrimPreferences.m -framework Foundation -framework UIKit -framework CoreGraphics -o build/MemTrimPreferences
 for file in build/memtrim-rewrite build/memtrim-rewrite-helper build/MemTrimRewrite.dylib build/MemTrimPreferences; do
  if [[ "$file" == build/memtrim-rewrite* ]]; then
   codesign --force --sign - --entitlements Executable.entitlements "$file"
